@@ -1,0 +1,3 @@
+[submodule "reference/digilent-xdc"]
+	path = reference/digilent-xdc
+	url = https://github.com/SahanaSant/digilent-xdc-master-xdc
