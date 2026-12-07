@@ -1,0 +1,22 @@
+# ---- Altium auto-generated files (don't commit) ----
+History/
+__Previews/
+Project Logs for */
+Project Outputs for */
+*.PrjPcbStructure
+*.PrjPCBStructure
+*.SchDocPreview
+*.PcbDocPreview
+*.LOG
+*.drc
+Status Report.txt
+*.$$$
+~$*
+
+# ---- OS junk ----
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- Vendor datasheets (copyrighted; keep local, link to them instead) ----
+*.pdf

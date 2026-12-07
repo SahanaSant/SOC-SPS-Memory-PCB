@@ -1,0 +1,251 @@
+# HyperRAM FMC Mezzanine PCB — Step-by-Step Design Guide
+
+Companion to `context.md`. Covers the Stage 1B FMC mezzanine card (Nexys Video + Winbond HyperRAM). Most of it carries over to the Stage 2 handheld mainboard.
+
+> **Part decision:** use **W957A8MFYA5I (3.0 V)**, not W957D8MFYA5I (1.8 V). GF180 pads are 3.3 V/5 V. Both parts share one datasheet, ballout and package, so the footprint is identical.
+
+---
+
+## 0. Big-picture flow
+
+```mermaid
+flowchart LR
+  A[1. Requirements] --> B[2. Parts + Libraries]
+  B --> C[3. Schematic]
+  C --> D[4. ERC + Review]
+  D --> E[5. Stack-up + Rules]
+  E --> F[6. Placement]
+  F --> G[7. Routing]
+  G --> H[8. Power + Pours]
+  H --> I[9. DRC + 3D check]
+  I --> J[10. Fab outputs + Order]
+  J --> K[11. Bring-up]
+```
+
+---
+
+## 1. Lock the requirements (before opening Altium)
+
+| Item | Decision / value |
+|---|---|
+| Carrier board | Digilent Nexys Video (FMC **LPC**, Banks 15/16 on `VADJ`) |
+| Memory | W957A8MFYA5I, 128 Mb (2 × 64 Mb dies), HyperBus x8 |
+| I/O voltage | **3.3 V** (`VADJ` set to 3.3 V by bitstream) |
+| HyperBus clock | Plan for **≤ 100 MHz** (matches realistic GF180 speed); layout good to 200 MHz anyway |
+| Clock type | **Single-ended `CK`** (memory default, CR1[6]=1). Route `CK#` as an optional pair only if pins allow |
+| Other functions on card | Display connector, audio, buttons, MicroSD (list each with its I/O voltage) |
+| Board size | FMC single-width mezzanine (check VITA 57.1 drawing for outline, hole positions and 10 mm stack height) |
+| Layers | 4 (Top Sig / GND / PWR / Bottom Sig) |
+
+Write a **pin budget**: HyperRAM needs 11 signals single-ended (`CK, CS#, RESET#, RWDS, DQ[7:0]`), or 12 with `CK#`. Add display/audio/SD signals and confirm they fit in the LPC `LA[00:33]` pairs (68 single-ended I/O).
+
+---
+
+## 2. Parts and libraries
+
+1. **Download references**
+   - Nexys Video reference manual, schematic, **Master XDC**, **FMC trace-length spreadsheet**.
+   - W957x8MFYA datasheet (Rev A01-004).
+   - VITA 57.1 FMC pinout (LPC subset).
+2. **FMC connector:** Samtec `ASP-134604-01` (mezzanine side, LPC). Confirm it's the *mezzanine* (male) side, not the carrier side.
+3. **HyperRAM footprint** (TFBGA-24, 6 × 8 mm, 1.0 mm pitch, 5×5-1 array):
+   - Use Manufacturer Part Search, then **check it against datasheet p.44**: ball Ø 0.40 mm, suggested PCB land **≤ 0.35 mm** (NSMD).
+   - Check A1 orientation and the ball map (p.4) pin by pin.
+4. **Passives:** pick 0402 (or 0603 if hand-soldering) for decoupling and series resistors.
+5. **Power parts** (see §3.3): load switch / LDO, TVS, ferrite if needed.
+6. Run the **BOM availability check** now: lifecycle and stock on Digikey/Mouser for every part.
+
+---
+
+## 3. Schematic (sheet by sheet)
+
+### 3.1 Sheet plan
+1. `FMC_Connector` — the connector, all power pins, presence/geo pins.
+2. `HyperRAM` — memory, decoupling, pull-ups, series resistors.
+3. `Power` — rails, protection, sequencing.
+4. `Peripherals` — display, audio, SD, buttons.
+5. `Test_Debug` — test points, LEDs.
+
+### 3.2 HyperRAM sheet checklist
+- [ ] `VCC` and `VCCQ` tied to the **same 3.3 V rail**. The datasheet requires VCC = VCCQ, applied together, with VCC ≥ VCCQ.
+- [ ] **CS# pull-up** to VCCQ (10 kΩ) keeps the chip deselected during power-up (datasheet p.33).
+- [ ] **RESET#:** add a **10 kΩ pull-down** + FPGA control (see §3.3 "VADJ POR trap"). The internal weak pull-up is overridden by the external pull-down.
+- [ ] **Series resistor footprints (0402, start at 0 Ω or 22–33 Ω)** at the *driver* end:
+  - `CK`, `CS#`, `DQ[7:0]` driven by FPGA → resistors near the FMC connector.
+  - `RWDS`, `DQ` read-back driven by memory → its drive strength is programmable (CR0[14:12]), so 0 Ω is usually fine.
+- [ ] RFU balls left **unconnected**, no routing under them.
+- [ ] Decoupling: **1 × 100 nF per VCC/VCCQ ball** (3 balls) + **1 × 1 µF** + **1 × 10 µF bulk** on the rail.
+- [ ] Optional: tiny test pads on `CK`, `CS#`, `RWDS`, `DQ0` for scope probing (no long stubs).
+
+### 3.3 Power sheet — protection questions answered
+
+**Reverse-polarity protection — not needed on the FMC card.**
+Power comes in through the keyed FMC connector, so it can't be plugged in backwards. A series diode/MOSFET would only waste voltage.
+→ **Needed on Stage 2 (handheld)** if power comes from a removable battery, barrel jack or loose wires. Use a **P-MOSFET reverse-polarity circuit** or an **ideal-diode IC** (near-zero drop, unlike a Schottky). USB-C is keyed, but still add a TVS.
+
+**Over-current protection — recommended, cheaply.**
+- The carrier's rails have their own limits. Check the Nexys Video reference manual for the current available on `VADJ` and `3P3V`, and keep your card's total well under it.
+- Add a **load switch with current limit + soft-start** (or an **eFuse**) on your main rail. It:
+  - limits **inrush** from charging bulk capacitors (protects the carrier's regulator),
+  - shuts down on a solder short during first power-up,
+  - gives you an `EN` pin for sequencing.
+- Inrush estimate without soft-start:
+
+$$
+I_{\text{inrush}} = C_{\text{bulk}}\,\frac{dV}{dt}
+$$
+
+  e.g. $C = 47\,\mu\text{F}$, $dV/dt = 3.3\,\text{V}/100\,\mu\text{s}$ → $I \approx 1.55\,\text{A}$. With a 1 ms soft-start → $\approx 155\,\text{mA}$.
+- A **PTC fuse** is an acceptable low-cost alternative, but it's slow and has extra resistance.
+
+**ESD / TVS:**
+- Anything a human touches (buttons, SD slot, audio jack, display cable) gets a **low-capacitance TVS array**.
+- HyperRAM lines stay on-board, so they don't need TVS. Adding TVS there just loads the high-speed lines.
+
+**The VADJ POR trap (important):**
+`VADJ` boots at **1.2 V** before the bitstream sets 3.3 V. The datasheet says the memory only guarantees power-on reset if VCC first drops below $V_{RST} = 0.7\,\text{V}$ for $t_{PD} \ge 50\,\mu\text{s}$. 1.2 V → 3.3 V doesn't do that, so the internal reset may not happen.
+Pick one fix (or both):
+1. **Hardware-reset in RTL (always do this):** RESET# pull-down holds the chip in reset. After `VADJ` = 3.3 V is stable, the FPGA releases RESET#, then waits **tVCS = 150 µs** before the first access. (Pulse width ≥ 200 ns, RESET# high → CS# low ≥ 200 ns.)
+2. **Gate the memory rail:** feed the memory from a load switch (from FMC `3P3V`) whose `EN` is driven by the FPGA once `VADJ` = 3.3 V, so the memory sees a clean 0 → 3.3 V ramp. Make sure no I/O drives the memory while its rail is off (abs max: any ball ≤ VCC + 0.5 V).
+
+> Simplest robust choice: memory powered from **VADJ** + RESET# pull-down + RTL reset sequence. I/O and memory then always share the same voltage, so nothing back-powers.
+
+### 3.4 FMC connector sheet
+- [ ] `PRSNT_M2C_L` → **GND** on the mezzanine (tells the carrier a card is present).
+- [ ] `GA0`/`GA1` (geographical address): leave per carrier docs.
+- [ ] Optional: I²C ID **EEPROM** on `3P3VAUX` per VITA 57.1 (nice to have; check whether Nexys Video reads it).
+- [ ] Connect **every** GND pin of the connector.
+- [ ] Use `LA` pairs whose **Nexys Video internal trace lengths** (spreadsheet) are closest together for the HyperRAM group.
+- [ ] Prefer **clock-capable pins** (`LA00_CC`, `LA01_CC`, `LA17_CC`, `LA18_CC`) for `RWDS`, since the FPGA uses RWDS as the read capture strobe.
+
+---
+
+## 4. ERC and schematic review
+1. Run **Project → Validate** (ERC). Clear every error and make sure each remaining warning is intended.
+2. Cross-probe the FMC pin map against the **Master XDC** and the Vivado pinout. Export the pinout to a CSV and diff it.
+3. Peer review with the team (memory, RTL and display owners) using a printed PDF.
+4. Freeze the BOM revision.
+
+---
+
+## 5. Stack-up and design rules
+
+### 5.1 Stack-up (get the real numbers from your fab)
+Use your fab's published 4-layer impedance stack-up (e.g. JLCPCB/PCBWay 1.6 mm), and enter it in **Layer Stack Manager**:
+
+| Layer | Use |
+|---|---|
+| L1 Top | HyperRAM + high-speed signals (microstrip) |
+| L2 | **Solid GND** — never split under HyperRAM |
+| L3 | Power (3.3 V pour, other rails as islands) |
+| L4 Bottom | Low-speed signals, extra routing |
+
+Have Altium's impedance calculator find the trace width for **50 Ω single-ended** (and 100 Ω diff if `CK#` is used). Then **order with impedance control**.
+
+### 5.2 Rules (Design → Rules)
+- Net classes: `MEM_CLK` (CK, CK#), `MEM_DATA` (DQ[7:0], RWDS), `MEM_CTRL` (CS#, RESET#).
+- Width rules from the impedance profile for MEM classes.
+- **Length matching:** `MEM_DATA` + `MEM_CLK` in one matched group.
+  - Propagation on FR-4 microstrip ≈ 6–7 ps/mm, so 3 mm ≈ 20 ps. The setup/hold window at 100 MHz is 1.0 ns, so ±2–3 mm is very safe (and still fine at 200 MHz).
+
+$$
+t_{\text{skew}} \approx \Delta L \times 6.5\,\tfrac{\text{ps}}{\text{mm}}
+$$
+
+  - Include the **Nexys Video internal lengths** from the spreadsheet as pin-package/offset lengths so you match the *total* path.
+- Clearance: ≥ 3× trace width between HyperRAM nets where possible (crosstalk).
+- Via sizes per fab minimum; BGA fanout via e.g. 0.3 mm drill / 0.5–0.6 mm pad.
+
+---
+
+## 6. Placement
+1. Place the **FMC connector** first, at the exact VITA 57.1 position. Lock it.
+2. Add **mounting holes** at the standard positions (standoffs to the carrier).
+3. Place the **HyperRAM as close to the HyperRAM `LA` pins as possible** (target total trace ≤ 50–75 mm including the carrier's internal length).
+4. Decoupling caps: on the **bottom side directly under the BGA**, or tight on top, with the shortest via-to-ball path.
+5. Series resistors close to the driver pins.
+6. Power circuitry away from the memory, near the FMC power pins.
+7. Connectors (display/audio/SD) on board edges.
+8. Check component heights against the FMC stack-height keep-out (10 mm standard). Tall parts mustn't hit the carrier.
+
+---
+
+## 7. Routing (in priority order)
+1. **BGA fanout:** dog-bone vias for the inner balls. At 1.0 mm pitch the outer row routes straight out on L1, and there's no need for via-in-pad.
+2. **CK** first: shortest, smooth 45° bends, solid GND below, no vias if possible.
+3. **DQ[7:0] + RWDS** as one bundle on L1, same number of vias each.
+4. **Length tune** with Interactive Length Tuning (accordion away from other nets).
+5. **CS#, RESET#** (not timing-critical).
+6. Everything else.
+
+Rules of thumb:
+- Never route a high-speed trace across a gap or split in the GND plane.
+- When a signal changes layer, put a **GND stitching via** next to its via (return path).
+- Avoid stubs (test pads directly on the trace, not on a branch).
+
+---
+
+## 8. Power distribution and copper pours
+- L3 3.3 V pour under the memory area. Keep other rails out from under the HyperRAM.
+- GND pour on L1/L4 stitched to L2 with vias every ~5 mm, especially around the board edge and the memory.
+- Check trace widths for current with Altium's calculator or IPC-2152 (power traces ≥ 0.3–0.5 mm for a few hundred mA).
+
+---
+
+## 9. Verification
+1. **DRC** with zero violations (or documented waivers).
+2. **Length report** for the MEM group.
+3. **3D view**: check connector, standoffs and component heights. Export a STEP if you want to check the fit against a Nexys Video model.
+4. **Silkscreen:** pin 1 / A1 marks, rail names, test-point labels, board name + rev + date.
+5. Re-run the **pinout diff** against the final XDC.
+6. Second-person review of the layout.
+
+---
+
+## 10. Fabrication outputs and ordering
+- Gerber X2 (or ODB++), NC drill, **pick-and-place**, **BOM**, assembly drawing, stack-up drawing.
+- Specify **impedance control** + stack-up name, 1.6 mm, ENIG finish (flat pads suit BGA).
+- **Have the fab assemble the BGA** (reflow + ideally X-ray). Hand-soldering a BGA is very hard to do reliably.
+- Order 5 boards and assemble 2 at first.
+
+---
+
+## 11. Bring-up plan
+1. Visual inspection, then **continuity check rail-to-GND** (no shorts) before connecting.
+2. Plug into the Nexys Video **with no bitstream loaded** and measure `VADJ` (1.2 V) and `3P3V`.
+3. Load a bitstream that sets `VADJ` = 3.3 V. Confirm the rail, and check current draw is sane (standby ≲ 0.5 mA per datasheet + other parts).
+4. RTL reset sequence: RESET# low ≥ 200 ns → high → wait 150 µs.
+5. **First transaction: read ID Register 0, Die 0.** Expected fields:
+   - Manufacturer [3:0] = `0110b` (Winbond)
+   - Column bits [7:4] = `1000b`, row bits [12:8] = `01100b`
+6. Write CR0 for your clock (e.g. **4-clock latency @ 100 MHz**, keep CR0[3] = 1), read it back.
+7. Memory test pattern (walking 1s, address-in-address) across **both dies**, never letting a burst cross `0x400000` (word address) or exceed **tCSM = 4 µs**.
+8. Scope `CK` and one `DQ` for ringing. Tune series R / drive strength (CR0[14:12]).
+
+---
+
+## 12. Other "special" PCB considerations (quick list)
+- **Signal integrity:** solid reference plane, matched lengths, series termination footprints, controlled impedance.
+- **Power integrity:** decoupling close to balls, bulk cap per rail, soft-start.
+- **Protection:** ESD/TVS on human-facing connectors; current limit/eFuse on input; reverse polarity on the Stage 2 battery/jack input.
+- **Sequencing:** VCC = VCCQ together; RESET# handling for the VADJ boot; CS# high during power-up.
+- **DFM/DFA:** fab's min trace/space/via, BGA land size, fiducials (3 on the panel/board for assembly), part orientation consistency.
+- **Testability:** test points on every rail and key signals, a power-good LED, labeled headers.
+- **Mechanical:** FMC outline + holes, stack height, connector keep-outs.
+- **Thermal:** low here (≈60 mA max at 200 MHz), so no special handling.
+- **EMI:** short clock routes, GND stitching around the edge, no clocks along the board edge.
+- **Documentation:** rev letter on silkscreen, keep the pin map in sync with Vivado XDC, store the Altium project in git.
+
+---
+
+## 13. Stage 2 (handheld) extras to plan for later
+- Power input: USB-C (CC resistors, TVS) and/or Li-ion battery → **charger IC + protection IC**, reverse-polarity protection on any battery connector.
+- Regulators: 3.3 V I/O (memory + GF180 pads) + ASIC core rail (check the GF180 core voltage you're using).
+- GF180 ASIC footprint/package, its decoupling, clock source (crystal/oscillator), JTAG/debug header.
+- Same HyperRAM circuit and layout copied from this card.
+
+---
+
+### Learning links
+- Altium — 4-layer stack-up design: https://resources.altium.com/p/4-layer-pcb-stackup
+- Altium — 50 Ω traces on 4 layers: https://resources.altium.com/p/designing-4-layer-pcb-stackup-50-ohm-impedance
