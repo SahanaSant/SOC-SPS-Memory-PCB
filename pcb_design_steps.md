@@ -37,7 +37,7 @@ flowchart LR
 | Board size | FMC single-width mezzanine (check VITA 57.1 drawing for outline, hole positions and 10 mm stack height) |
 | Layers | 4 (Top Sig / GND / PWR / Bottom Sig) |
 
-Write a **pin budget**: HyperRAM needs 11 signals single-ended (`CK, CS#, RESET#, RWDS, DQ[7:0]`), or 12 with `CK#`. Add display/audio/SD signals and confirm they fit in the LPC `LA[00:33]` pairs (68 single-ended I/O).
+Write a **pin budget**: HyperRAM needs 12 signals single-ended (`CK, CS#, RESET#, RWDS, DQ[7:0]`), or 13 with `CK#`. **The pin assignment is already done: see `hyperram_fmc_pinmap.md` and `hyperram_fmc.xdc`** (Bank 15, `LA03`-`LA15` P pins). Add display/audio/SD signals from the remaining pins (Bank 16 `LA17`-`LA33` is free) and confirm they fit.
 
 ---
 
@@ -69,7 +69,7 @@ Write a **pin budget**: HyperRAM needs 11 signals single-ended (`CK, CS#, RESET#
 ### 3.2 HyperRAM sheet checklist
 - [ ] `VCC` and `VCCQ` tied to the **same 3.3 V rail**. The datasheet requires VCC = VCCQ, applied together, with VCC ≥ VCCQ.
 - [ ] **CS# pull-up** to VCCQ (10 kΩ) keeps the chip deselected during power-up (datasheet p.33).
-- [ ] **RESET#:** add a **10 kΩ pull-down** + FPGA control (see §3.3 "VADJ POR trap"). The internal weak pull-up is overridden by the external pull-down.
+- [ ] **RESET#:** add a **10 kΩ pull-down** + FPGA control (see §3.3 "VADJ boot and power-on reset"). The internal weak pull-up is overridden by the external pull-down.
 - [ ] **Series resistor footprints (0402, start at 0 Ω or 22–33 Ω)** at the *driver* end:
   - `CK`, `CS#`, `DQ[7:0]` driven by FPGA → resistors near the FMC connector.
   - `RWDS`, `DQ` read-back driven by memory → its drive strength is programmable (CR0[14:12]), so 0 Ω is usually fine.
@@ -84,7 +84,7 @@ Power comes in through the keyed FMC connector, so it can't be plugged in backwa
 → **Needed on Stage 2 (handheld)** if power comes from a removable battery, barrel jack or loose wires. Use a **P-MOSFET reverse-polarity circuit** or an **ideal-diode IC** (near-zero drop, unlike a Schottky). USB-C is keyed, but still add a TVS.
 
 **Over-current protection — recommended, cheaply.**
-- The carrier's rails have their own limits. Check the Nexys Video reference manual for the current available on `VADJ` and `3P3V`, and keep your card's total well under it.
+- The carrier's rails have their own limits: **`VADJ` 2 A max (typical 0.1 A in use)** and **3.3 V 4 A max**, both shared with the rest of the Nexys Video. Keep your card's total well under that. The HyperRAM itself draws about 60 mA at 200 MHz.
 - Add a **load switch with current limit + soft-start** (or an **eFuse**) on your main rail. It:
   - limits **inrush** from charging bulk capacitors (protects the carrier's regulator),
   - shuts down on a solder short during first power-up,
@@ -102,21 +102,29 @@ $$
 - Anything a human touches (buttons, SD slot, audio jack, display cable) gets a **low-capacitance TVS array**.
 - HyperRAM lines stay on-board, so they don't need TVS. Adding TVS there just loads the high-speed lines.
 
-**The VADJ POR trap (important):**
-`VADJ` boots at **1.2 V** before the bitstream sets 3.3 V. The datasheet says the memory only guarantees power-on reset if VCC first drops below $V_{RST} = 0.7\,\text{V}$ for $t_{PD} \ge 50\,\mu\text{s}$. 1.2 V → 3.3 V doesn't do that, so the internal reset may not happen.
-Pick one fix (or both):
-1. **Hardware-reset in RTL (always do this):** RESET# pull-down holds the chip in reset. After `VADJ` = 3.3 V is stable, the FPGA releases RESET#, then waits **tVCS = 150 µs** before the first access. (Pulse width ≥ 200 ns, RESET# high → CS# low ≥ 200 ns.)
-2. **Gate the memory rail:** feed the memory from a load switch (from FMC `3P3V`) whose `EN` is driven by the FPGA once `VADJ` = 3.3 V, so the memory sees a clean 0 → 3.3 V ramp. Make sure no I/O drives the memory while its rail is off (abs max: any ball ≤ VCC + 0.5 V).
+**VADJ boot and power-on reset (important):**
+`VADJ` boots at **1.2 V**, and the memory needs 2.7-3.6 V. The datasheet only guarantees its power-on reset if VCC first drops below $V_{RST} = 0.7\,\text{V}$ for $t_{PD} \ge 50\,\mu\text{s}$. Going straight from 1.2 V to 3.3 V does not do that.
 
-> Simplest robust choice: memory powered from **VADJ** + RESET# pull-down + RTL reset sequence. I/O and memory then always share the same voltage, so nothing back-powers.
+The Nexys Video manual gives the sequence for changing `VADJ`: bring `VADJ_EN` low, set `SET_VADJ[1:0]`, then re-enable. `SET_VADJ = 11` gives 3.3 V (`01` = 1.8 V, `10` = 2.5 V, `00` = 1.2 V). That sequence also gives the memory a proper power cycle, if you do it this way:
+1. FPGA configured (VADJ is 1.2 V). Hold `RESET#` low (10 kΩ pull-down does this at boot).
+2. `VADJ_EN` = 0 and **wait long enough for VADJ to fall below 0.7 V for more than 50 µs**. The decay time depends on the load. **Measure it on a scope** and add margin.
+3. `SET_VADJ` = `11`, then `VADJ_EN` = 1. The memory sees a clean 0 to 3.3 V ramp.
+4. Wait for VADJ to be stable. Release `RESET#` (pulse width at least 200 ns when you use it as a reset, `RESET#` high to `CS#` low at least 200 ns).
+5. Wait **tVCS = 150 µs** before the first access.
+
+Keep the RESET# pull-down and the RTL reset sequence even if the power cycle works. They are cheap insurance.
+
+> Power the memory from **VADJ** (FMC `VADJ` pins) so memory and FPGA I/O always share one voltage and nothing back-powers. Nexys Video limits: **VADJ 2 A max**, **3.3 V rail 4 A max**, both shared with the rest of the board (VADJ also feeds Banks 15/16, the buttons, the switches and the XADC Pmod).
 
 ### 3.4 FMC connector sheet
 - [ ] `PRSNT_M2C_L` → **GND** on the mezzanine (tells the carrier a card is present).
 - [ ] `GA0`/`GA1` (geographical address): leave per carrier docs.
 - [ ] Optional: I²C ID **EEPROM** on `3P3VAUX` per VITA 57.1 (nice to have; check whether Nexys Video reads it).
 - [ ] Connect **every** GND pin of the connector.
-- [ ] Use `LA` pairs whose **Nexys Video internal trace lengths** (spreadsheet) are closest together for the HyperRAM group.
-- [ ] Prefer **clock-capable pins** (`LA00_CC`, `LA01_CC`, `LA17_CC`, `LA18_CC`) for `RWDS`, since the FPGA uses RWDS as the read capture strobe.
+- [ ] Use the pin map in `hyperram_fmc_pinmap.md` (lengths from the trace-length spreadsheet are already compared there).
+- [ ] `RWDS` is on `LA12_P`, a clock-capable (SRCC) pin, because the FPGA uses it as the read capture strobe.
+- [ ] The XDC from Digilent uses `LVCMOS12`. Use `LVCMOS33` for these pins (see `hyperram_fmc.xdc`).
+- [ ] The Nexys Video manual says the carrier does not read the FMC ID EEPROM automatically, so you do not need one. `PRSNT_M2C_L` is on connector pin H2 in the schematic.
 
 ---
 
@@ -152,7 +160,8 @@ $$
 t_{\text{skew}} \approx \Delta L \times 6.5\,\tfrac{\text{ps}}{\text{mm}}
 $$
 
-  - Include the **Nexys Video internal lengths** from the spreadsheet as pin-package/offset lengths so you match the *total* path.
+  - **Carrier traces are 78-84 mm** (spreadsheet). Match the *total* path: tune the mezzanine traces so carrier + mezzanine is equal for every signal. The extra length needed per signal is in `hyperram_fmc_pinmap.md` (0 to 3 mm).
+  - Add the carrier length in Altium as a pin-delay/offset so the length report shows totals.
 - Clearance: ≥ 3× trace width between HyperRAM nets where possible (crosstalk).
 - Via sizes per fab minimum; BGA fanout via e.g. 0.3 mm drill / 0.5–0.6 mm pad.
 
@@ -161,7 +170,7 @@ $$
 ## 6. Placement
 1. Place the **FMC connector** first, at the exact VITA 57.1 position. Lock it.
 2. Add **mounting holes** at the standard positions (standoffs to the carrier).
-3. Place the **HyperRAM as close to the HyperRAM `LA` pins as possible** (target total trace ≤ 50–75 mm including the carrier's internal length).
+3. Place the **HyperRAM as close to the HyperRAM `LA` pins as possible** (keep the mezzanine run short. The carrier already adds about 80 mm, so expect 90-110 mm total, which is fine at 25-50 MHz).
 4. Decoupling caps: on the **bottom side directly under the BGA**, or tight on top, with the shortest via-to-ball path.
 5. Series resistors close to the driver pins.
 6. Power circuitry away from the memory, near the FMC power pins.
