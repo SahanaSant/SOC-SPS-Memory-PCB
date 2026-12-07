@@ -258,3 +258,34 @@ Rules of thumb:
 ### Learning links
 - Altium — 4-layer stack-up design: https://resources.altium.com/p/4-layer-pcb-stackup
 - Altium — 50 Ω traces on 4 layers: https://resources.altium.com/p/designing-4-layer-pcb-stackup-50-ohm-impedance
+
+---
+
+## Checkpoint log
+
+### 2026-12-06: before starting Altium
+**Done**
+- Chose the 3.0 V part (W957A8MFYA5I). It shares its datasheet, ballout and package with the 1.8 V part.
+- Read the Winbond datasheet, Nexys Video XDC, FMC trace-length sheet, schematic and the online reference manual.
+- Assigned all 12 HyperRAM signals to Bank 15 FMC pins. Connector pins checked against the schematic. See `hyperram_fmc_pinmap.md` and `hyperram_fmc.xdc`.
+- Corrected the carrier trace length assumption (78-84 mm, not 50-75 mm total).
+- Wrote the VADJ power-up sequence (`SET_VADJ = 11` for 3.3 V) and the memory reset steps.
+- Linked the repo, the XDC submodule and the datasheets folder to GitHub.
+
+**Findings from the chip repo (`core-v-mcu-wafer-space`)**
+- Core is 3.3 V and the I/O ring is 5.0 V in the current config.
+- The flow already checks the pads at 3.3 V corners, so DVDD = 3.3 V looks plausible. Not confirmed.
+- HyperBus is currently cut from the chip. The memory controller sits in the fast domain, which targets 50 MHz (confirmed with the lead).
+- 40 bidirectional pads, 39 assigned, 1 spare. HyperRAM needs 12.
+
+**Open items**
+1. Can the `ocd_io` pads run at DVDD = 3.3 V? The check needs `make pdk` (about 60 GB, Docker). Not run yet. Look at `libs.ref/gf180mcu_ocd_io/lib/*.lib` after the build.
+2. Pad reassignment (12 pads for HyperRAM) with the team.
+3. Read-capture timing through the GF180 pads at 50 MHz (STA).
+
+**Decisions for the PCB**
+- Stage 1B (FMC card) is not affected by the pad voltage. Continue with Altium.
+- Stage 2 (handheld): include a 12-signal level-shifter footprint with 0 ohm bypass options, so the pad-voltage answer decides what gets soldered, not whether the board is redrawn. Put the HyperRAM on its own 3.3 V rail.
+
+**Next**
+- Start the Altium project: schematic sheets, FMC connector (`ASP-134604-01`) and HyperRAM footprint (check against datasheet p.44).
