@@ -35,4 +35,35 @@
 
 ## 5. Remaining Team Sign-Off Items
 - Confirm worst-case combined read/write bandwidth for CV32E40P + 2D GPU + audio and burst vs. random access patterns (keeping transactions within $t_{CSM} \le 4\ \mu\text{s}$).
-- Confirm non-volatile storage interface: MicroSD (SPI vs. 4-bit SDIO) and whether to include onboard QSPI Flash (8–32 MB) for standalone boot/saves/logs[cite: 1, 2, 3].
+- Confirm non-volatile storage interface: MicroSD (SPI vs. 4-bit SDIO) and whether to include onboard QSPI Flash (8–32 MB) for standalone boot/saves/logs.
+
+## 6. Chip-side constraints and decisions (added Dec 2026)
+Sources: `core-v-mcu-wafer-space` repo (`docs/reference/design.md`, `docs/explanation/decisions.md`, `flow/config.yaml`) and the team lead.
+
+**Decisions since sections 1-5 were written**
+- **Memory part is now the 3.0 V W957A8MFYA5I** (same datasheet, ballout and package as the 1.8 V W957D8MFYA5I). GF180 pads are 3.3 V / 5 V, not 1.8 V.
+- FMC pin assignment, XDC and trace-length matching are in `hyperram_fmc_pinmap.md` and `hyperram_fmc.xdc`. PCB steps are in `pcb_design_steps.md`.
+
+**Clock domains**
+- Slow domain (CPU, TCDM, slow peripherals): 5 MHz. The core logic does not close timing at 166 ns.
+- **Fast domain (memory controller, audio controller, GPU, interconnect): target 50 MHz** (confirmed with the lead). CDC FIFOs sit between the domains.
+- Open: how the 50 MHz is generated. The diagram shows a clock divider or a multiplier (PLL/FLL). There is no open GF180 PLL in the repo.
+
+**HyperRAM timing at 50 MHz** ($t_{CK} = 20$ ns, lowest initial latency $L = 3$)
+
+$$
+N_{\text{data}} = \frac{t_{CSM}}{t_{CK}} - 3 - 2L = 200 - 3 - 6 = 191 \text{ clocks} \approx 382 \text{ bytes per CS# low}
+$$
+
+- Peak 100 MB/s. A 64-byte burst gives $32/(3+6+32) \approx 78\%$, about 78 MB/s. The 320x240 display needs about 9.2 MB/s.
+- Burst length limits: tCSM = 4 us, and no burst across the die boundary (word address 0x400000).
+- Risk to check in STA: read capture on RWDS through the GF180 pads (pad delay out, memory tCKD up to 6.5 ns at 3.0 V, pad delay in) against the 10 ns half period.
+
+**Supplies**
+- Core 3.3 V. I/O ring is 5.0 V in the current config (`gf180mcu_ocd_io`, level shifter in each pad).
+- The flow already checks the pads against the library's 3.3 V corner files. HyperRAM VCC max is 3.6 V and no pin may exceed VCC + 0.5 V.
+- Open: run DVDD at 3.3 V so the HyperRAM connects directly. Confirm the allowed DVDD range in the `gf180mcu_ocd_io` liberty files after `make pdk`. If it must stay 5 V, level shifters are needed on all 12 signals.
+
+**Pads**
+- 40 bidirectional signal pads, 39 assigned, 1 spare. Pad count and positions are fixed by the wafer.space template.
+- HyperBus is currently cut (`N_HYPER = 0`). HyperRAM needs 12 pads (13 with CK#), so GPIO pads must be reassigned.
