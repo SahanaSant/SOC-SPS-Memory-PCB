@@ -12,6 +12,7 @@ Altium mezzanine board that carries a Winbond W957A8MFYA5I HyperRAM and plugs in
 - [x] Daily logs started in `logs/`
 
 **Next (in order)**
+- [ ] Add microSD slot to schematic (10 kΩ pull-ups on CMD and DAT0 to DAT3, card detect)
 - [ ] Schematic review
 - [ ] Footprint checks (HyperRAM, `ASP-134604-01`)
 - [ ] Export schematic PDF
@@ -33,3 +34,11 @@ Details for the sims are in `logs/2026-12-12.md`.
 - `pcb_design_steps.md`: step-by-step design guide
 - `hyperram_fmc_pinmap.md`, `hyperram_fmc.xdc`: FMC pin map and constraints
 - `logs/`: one note per day
+- `reference/rtl-references.md`: open-source HyperRAM, QSPI flash and SD card repos, with licences
+- `reference/digilent-xdc`: Digilent constraint files (submodule)
+
+## Where to start on RTL
+- HyperRAM: [embelon/wb_hyperram](https://github.com/embelon/wb_hyperram)
+- Board with the same RAM: [picolemon/hyperram](https://github.com/picolemon/hyperram)
+- Booting from flash on GF180: [gregdavill/gf180mcu-tricycle](https://github.com/gregdavill/gf180mcu-tricycle)
+- SD card: check the chip's own SD block first ([ZipCPU/sdspi](https://github.com/ZipCPU/sdspi) is GPL v3)
