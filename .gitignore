@@ -19,4 +19,4 @@ desktop.ini
 .DS_Store
 
 # ---- Vendor datasheets (copyrighted; keep local, link to them instead) ----
-*.pdf
+# *.pdf
