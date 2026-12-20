@@ -1,0 +1,11 @@
+ref,description,qty,manufacturer,mpn,digikey_pn,notes
+U1,HyperRAM 128 Mbit 3V 24-TFBGA,1,ISSI,IS66WVH16M8DBLL-100B1LI,706-1549-ND,Two stacked 64 Mbit dies. Must end in B1LI (not B2LI). B1/B5/C5 no-connect. Consider a spare.
+J1,FMC connector,1,Samtec,ASP-134604-01,612-ASP-134604-01CT-ND,Stock and lead time not confirmed.
+U2,QSPI NOR flash 128 Mbit SOIC-8,1,Winbond,W25Q128JVSIM,W25Q128JVSIM-ND,Compare JVSIM and JVSIQ datasheets.
+J2,microSD socket push-push,1,Hirose,DM3AT-SF-PEJM5,HR1964CT-ND,Has card-detect switch.
+R_PU,10k 5% 0603 pull-up,9,Yageo,RC0603JR-0710KL,TBD,Count is an estimate: CS# 1 + SD CMD/DAT0-3 5 + card detect 1 + flash IO2/IO3 2.
+C_BYP,100nF X7R 0603,2,Murata,GRM188R72A104KA35D,490-3285-1-ND,New flash and SD decoupling. Existing HyperRAM caps C1-C3 not listed yet.
+C_BULK,10uF 10V X5R 0603,1,Samsung,CL10A106MP8NNNC,1276-1871-1-ND,microSD socket supply.
+TBD,Existing HyperRAM decoupling C1-C3,3,TBD,TBD,TBD,Take values from schematic.
+TBD,Series resistors on CS# CK RWDS DQ1,4,TBD,TBD,TBD,0 ohm per schematic.
+TBD,Test points and LED,TBD,TBD,TBD,TBD,

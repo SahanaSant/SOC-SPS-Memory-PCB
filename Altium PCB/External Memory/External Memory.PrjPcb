@@ -84,7 +84,7 @@ GenerateClassCluster=0
 DocumentUniqueId=UWVQSCSK
 
 [Document3]
-DocumentPath=..\libraries\W957A8MFYA5I\Altium\W957A8MFYA5I\W957A8MFYA5I.PcbLib
+DocumentPath=..\libraries\W957A8MFYA5I\Altium\W957A8MFYA5I\IS66WVH16M8DBLL-100B1LI.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -101,7 +101,7 @@ GenerateClassCluster=0
 DocumentUniqueId=TYMXBGGR
 
 [Document4]
-DocumentPath=..\libraries\W957A8MFYA5I\Altium\W957A8MFYA5I\W957A8MFYA5I.SchLib
+DocumentPath=..\libraries\W957A8MFYA5I\Altium\W957A8MFYA5I\IS66WVH16M8DBLL-100B1LI.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -116,6 +116,40 @@ ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=ZFNNECUB
+
+[Document5]
+DocumentPath=..\libraries\W25Q128JVSIM\Altium\W25Q128JVSIM\W25Q128JVSIM.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=BGNDLAQH
+
+[Document6]
+DocumentPath=..\libraries\W25Q128JVSIM\Altium\W25Q128JVSIM\W25Q128JVSIM.SchLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=YQUONWFC
 
 [Configuration1]
 Name=Sources
