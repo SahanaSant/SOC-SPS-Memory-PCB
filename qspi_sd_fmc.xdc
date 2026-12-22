@@ -13,5 +13,5 @@ set_property -dict { PACKAGE_PIN B15 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [ge
 set_property -dict { PACKAGE_PIN F16 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { sd_dat[0] }];    # FMC LA25_P
 set_property -dict { PACKAGE_PIN F18 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { sd_dat[1] }];    # FMC LA26_P
 set_property -dict { PACKAGE_PIN B20 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { sd_dat[2] }];    # FMC LA27_P
-set_property -dict { PACKAGE_PIN C13 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { sd_dat[3] }];    # FMC LA28_P
-set_property -dict { PACKAGE_PIN C14 IOSTANDARD LVCMOS33 SLEW SLOW DRIVE 8 } [get_ports { sd_cd }];        # FMC LA29_P
+set_property -dict { PACKAGE_PIN C14 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { sd_dat[3] }];    # FMC LA29_P
+set_property -dict { PACKAGE_PIN C13 IOSTANDARD LVCMOS33 SLEW SLOW DRIVE 8 } [get_ports { sd_cd }];        # FMC LA28_P

@@ -25,8 +25,8 @@ Diagram: `logs/images/nexys_fmc_pinout_qspi_sd.png`.
 | sd_dat0 | LA25_P | F16 | G27 |
 | sd_dat1 | LA26_P | F18 | D26 |
 | sd_dat2 | LA27_P | B20 | C26 |
-| sd_dat3 | LA28_P | C13 | H31 |
-| sd_cd | LA29_P | C14 | G30 |
+| sd_dat3 | LA29_P | C14 | G30 |
+| sd_cd | LA28_P | C13 | H31 |
 
 ## Notes
 - Both clocks are on clock-capable pins (LA17_P_CC and LA18_P_CC).
